@@ -80,7 +80,17 @@ class ProveedorVisionIA implements ServicioVisionIA
             );
         }
 
-        if ($tamanoKb <= 0 || $tamanoKb > self::TAMANO_MAXIMO_KB) {
+        if ($tamanoKb <= 0) {
+            return new ResultadoVision(
+                estado: 'ERROR',
+                mensaje: 'El tamano de la imagen debe ser mayor a 0 KB',
+                archivo: $archivo,
+                tamanoKb: $tamanoKb,
+                proveedor: 'proveedor-vision-ia',
+            );
+        }
+
+        if ($tamanoKb > self::TAMANO_MAXIMO_KB) {
             return new ResultadoVision(
                 estado: 'ERROR',
                 mensaje: 'La imagen supera el tamano maximo de 5 MB (5120 KB)',

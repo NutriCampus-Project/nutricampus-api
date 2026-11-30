@@ -77,4 +77,29 @@ class EscanerIntegrationTest extends TestCase
             ->assertJsonPath('reporte.proveedor', 'proveedor-alternativo-ia')
             ->assertJsonPath('reporte.calorias_kcal', 520);
     }
+
+    public function test_endpoint_health_disponible(): void
+    {
+        $response = $this->getJson('/api/health');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('servicio', 'nutricampus-api')
+            ->assertJsonStructure(['estado', 'servicio', 'timestamp']);
+    }
+
+    public function test_rechazo_tamano_invalido_cero_o_negativo(): void
+    {
+        $response = $this->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 0,
+            'porciones' => [
+                'trucha_frita' => 150,
+            ],
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('estado', 'ERROR')
+            ->assertJsonPath('mensaje', 'El tamano de la imagen debe ser mayor a 0 KB');
+    }
 }
