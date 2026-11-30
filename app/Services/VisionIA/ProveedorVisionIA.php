@@ -115,7 +115,7 @@ class ProveedorVisionIA implements ServicioVisionIA
         $proveedor = (string) ($respuestaCruda['proveedor'] ?? 'motor-vision-unap');
         $confianza = (float) ($respuestaCruda['confianza'] ?? 0.0);
         $porcionesCrudas = $respuestaCruda['alimentos'] ?? [];
-        $esApiExterna = in_array($proveedor, ['groq-llama-4-scout', 'gemini-2.5-flash-lite'], true);
+        $esApiExterna = $proveedor !== 'motor-vision-unap';
 
         $alimentosDetectados = [];
         $caloriasTotal = 0.0;

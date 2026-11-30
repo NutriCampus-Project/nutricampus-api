@@ -166,7 +166,7 @@ class ClienteApiExterna
 
             $mime = mime_content_type($rutaImagen) ?: 'image/jpeg';
             $base64 = base64_encode($contenido);
-            $modelo = (string) config('services.gemini.model', 'gemini-2.5-flash-lite');
+            $modelo = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
             $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:generateContent?key={$apiKey}";
 
             $response = Http::timeout(8)->post($url, [
@@ -186,7 +186,6 @@ class ClienteApiExterna
                 'generationConfig' => [
                     'temperature' => 0.1,
                     'responseMimeType' => 'application/json',
-                    'thinkingConfig' => ['thinkingBudget' => 0],
                 ],
             ]);
 
@@ -196,7 +195,7 @@ class ClienteApiExterna
 
             $texto = (string) data_get($response->json(), 'candidates.0.content.parts.0.text', '');
 
-            return $this->extraerJsonVision($texto, 'gemini-2.5-flash-lite');
+            return $this->extraerJsonVision($texto, $modelo);
         } catch (Throwable) {
             return null;
         }
