@@ -102,4 +102,67 @@ class EscanerIntegrationTest extends TestCase
             ->assertJsonPath('estado', 'ERROR')
             ->assertJsonPath('mensaje', 'El tamano de la imagen debe ser mayor a 0 KB');
     }
+
+    public function test_evaluacion_nutricional_plato_adecuado_rf09(): void
+    {
+        $response = $this->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo_equilibrado.jpg',
+            'tamano_kb' => 1800,
+            'porciones' => [
+                'trucha_frita' => 150,
+                'arroz_blanco' => 100,
+                'papa_hervida' => 130,
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('reporte.calorias_kcal', 528.1)
+            ->assertJsonPath('reporte.evaluacion_nutricional.nivel_calorico', 'ADECUADO')
+            ->assertJsonPath('reporte.evaluacion_nutricional.alertas', [])
+            ->assertJsonPath('reporte.evaluacion_nutricional.recomendacion', 'Plato equilibrado para un almuerzo universitario.');
+    }
+
+    public function test_evaluacion_nutricional_alerta_exceso_calorico_y_carbohidratos_rf09(): void
+    {
+        $response = $this->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo_excesivo.jpg',
+            'tamano_kb' => 2100,
+            'porciones' => [
+                'pollo_frito' => 250,
+                'arroz_chaufa' => 250,
+                'papa_hervida' => 150,
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('reporte.calorias_kcal', 1163)
+            ->assertJsonPath('reporte.carbohidratos_g', 110)
+            ->assertJsonPath('reporte.evaluacion_nutricional.nivel_calorico', 'ALTO')
+            ->assertJsonCount(2, 'reporte.evaluacion_nutricional.alertas')
+            ->assertJsonPath('reporte.evaluacion_nutricional.alertas.0', 'Exceso calorico detectado (> 800 kcal). Considere moderar las porciones.')
+            ->assertJsonPath('reporte.evaluacion_nutricional.alertas.1', 'Alto contenido de carbohidratos (> 90 g).');
+    }
+
+    public function test_evaluacion_nutricional_alerta_bajo_calorico_y_baja_proteina_rf09(): void
+    {
+        $response = $this->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo_ligero.jpg',
+            'tamano_kb' => 950,
+            'porciones' => [
+                'ensalada' => 150,
+                'papa_hervida' => 150,
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('reporte.calorias_kcal', 168)
+            ->assertJsonPath('reporte.proteinas_g', 4.5)
+            ->assertJsonPath('reporte.evaluacion_nutricional.nivel_calorico', 'BAJO')
+            ->assertJsonCount(2, 'reporte.evaluacion_nutricional.alertas')
+            ->assertJsonPath('reporte.evaluacion_nutricional.alertas.0', 'Aporte calorico bajo para un almuerzo universitario (< 400 kcal).')
+            ->assertJsonPath('reporte.evaluacion_nutricional.alertas.1', 'Aporte proteico bajo (< 20 g). Se recomienda complementar con una fuente de proteina.');
+    }
 }

@@ -10,6 +10,14 @@ class ProveedorVisionIA implements ServicioVisionIA
 {
     private const TAMANO_MAXIMO_KB = 5120;
 
+    private const CALORIAS_MINIMO_ADECUADO = 400.0;
+
+    private const CALORIAS_MAXIMO_ADECUADO = 800.0;
+
+    private const PROTEINAS_MINIMO_RECOMENDADO = 20.0;
+
+    private const CARBOHIDRATOS_MAXIMO_RECOMENDADO = 90.0;
+
     /**
      * Mapa de sinonimos devueltos frecuentemente por APIs de vision hacia claves canonicas.
      *
@@ -164,6 +172,15 @@ class ProveedorVisionIA implements ServicioVisionIA
             );
         }
 
+        $caloriasRedondeadas = round($caloriasTotal, 1);
+        $proteinasRedondeadas = round($proteinasTotal, 1);
+        $carbohidratosRedondeados = round($carbohidratosTotal, 1);
+        $evaluacion = $this->evaluarBalanceNutricional(
+            $caloriasRedondeadas,
+            $proteinasRedondeadas,
+            $carbohidratosRedondeados,
+        );
+
         return new ResultadoVision(
             estado: 'OK',
             mensaje: 'Analisis nutricional completado correctamente',
@@ -172,10 +189,61 @@ class ProveedorVisionIA implements ServicioVisionIA
             alimentos: $alimentosDetectados,
             confianza: round($confianza, 2),
             proveedor: $proveedor,
-            caloriasKcal: round($caloriasTotal, 1),
-            proteinasG: round($proteinasTotal, 1),
-            carbohidratosG: round($carbohidratosTotal, 1),
+            caloriasKcal: $caloriasRedondeadas,
+            proteinasG: $proteinasRedondeadas,
+            carbohidratosG: $carbohidratosRedondeados,
+            evaluacionNutricional: $evaluacion,
         );
+    }
+
+    /**
+     * Clasifica el nivel calorico del plato y genera alertas y recomendacion nutricional (RF09).
+     *
+     * @return array{nivel_calorico: string, alertas: list<string>, recomendacion: string}
+     */
+    private function evaluarBalanceNutricional(float $calorias, float $proteinas, float $carbohidratos): array
+    {
+        $alertas = [];
+
+        if ($calorias < self::CALORIAS_MINIMO_ADECUADO) {
+            $nivelCalorico = 'BAJO';
+            $alertas[] = 'Aporte calorico bajo para un almuerzo universitario (< 400 kcal).';
+        } elseif ($calorias > self::CALORIAS_MAXIMO_ADECUADO) {
+            $nivelCalorico = 'ALTO';
+            $alertas[] = 'Exceso calorico detectado (> 800 kcal). Considere moderar las porciones.';
+        } else {
+            $nivelCalorico = 'ADECUADO';
+        }
+
+        if ($proteinas < self::PROTEINAS_MINIMO_RECOMENDADO) {
+            $alertas[] = 'Aporte proteico bajo (< 20 g). Se recomienda complementar con una fuente de proteina.';
+        }
+
+        if ($carbohidratos > self::CARBOHIDRATOS_MAXIMO_RECOMENDADO) {
+            $alertas[] = 'Alto contenido de carbohidratos (> 90 g).';
+        }
+
+        if (empty($alertas)) {
+            $recomendacion = 'Plato equilibrado para un almuerzo universitario.';
+        } elseif ($nivelCalorico === 'ALTO' && $carbohidratos > self::CARBOHIDRATOS_MAXIMO_RECOMENDADO) {
+            $recomendacion = 'Reduzca la porcion de carbohidratos y equilibre el plato con ensalada fresca.';
+        } elseif ($nivelCalorico === 'ALTO') {
+            $recomendacion = 'Modere el tamano de las porciones para mantenerse entre 400 y 800 kcal.';
+        } elseif ($nivelCalorico === 'BAJO' && $proteinas < self::PROTEINAS_MINIMO_RECOMENDADO) {
+            $recomendacion = 'Incremente la porcion e incorpore una fuente de proteina (trucha, pollo o menestras).';
+        } elseif ($nivelCalorico === 'BAJO') {
+            $recomendacion = 'Considere complementar el almuerzo para alcanzar el aporte energetico recomendado (400 kcal).';
+        } elseif ($proteinas < self::PROTEINAS_MINIMO_RECOMENDADO) {
+            $recomendacion = 'Agregue una porcion proteica (trucha, pollo, res o lentejas) para mejorar el balance.';
+        } else {
+            $recomendacion = 'Disminuya el exceso de carbohidratos y acompanelo con vegetales frescos.';
+        }
+
+        return [
+            'nivel_calorico' => $nivelCalorico,
+            'alertas' => $alertas,
+            'recomendacion' => $recomendacion,
+        ];
     }
 
     private function normalizarClave(string $nombre): string

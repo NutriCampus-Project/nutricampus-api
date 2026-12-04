@@ -9,6 +9,7 @@ class ResultadoVision
 {
     /**
      * @param  array<int, array{nombre: string, porcion_g: float, calorias_kcal: float, proteinas_g: float, carbohidratos_g: float}>  $alimentos
+     * @param  ?array{nivel_calorico: string, alertas: list<string>, recomendacion: string}  $evaluacionNutricional
      */
     public function __construct(
         public readonly string $estado,
@@ -21,6 +22,7 @@ class ResultadoVision
         public readonly float $caloriasKcal = 0.0,
         public readonly float $proteinasG = 0.0,
         public readonly float $carbohidratosG = 0.0,
+        public readonly ?array $evaluacionNutricional = null,
     ) {}
 
     public function esExitoso(): bool
@@ -45,7 +47,7 @@ class ResultadoVision
             ];
         }
 
-        return [
+        $datos = [
             'estado' => $this->estado,
             'mensaje' => $this->mensaje,
             'archivo' => $this->archivo,
@@ -57,5 +59,11 @@ class ResultadoVision
             'carbohidratos_g' => $this->carbohidratosG,
             'alimentos' => $this->alimentos,
         ];
+
+        if ($this->evaluacionNutricional !== null) {
+            $datos['evaluacion_nutricional'] = $this->evaluacionNutricional;
+        }
+
+        return $datos;
     }
 }
