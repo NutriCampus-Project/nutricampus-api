@@ -11,6 +11,9 @@ class ValidacionMenuService {
         if (!in_array($turno, $this->turnosValidos, true)) {
             return 'Turno no válido. Seleccione Desayuno, Almuerzo o Cena.';
         }
+        if (mb_strlen(trim($nombrePlato)) > 100) {
+            return 'El nombre del plato no puede superar los 100 caracteres.';
+        }
         if (trim($nombrePlato) === '' || trim($ingredientes) === '') {
             return 'El nombre del plato y los ingredientes son obligatorios.';
         }
