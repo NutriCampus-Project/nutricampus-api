@@ -49,4 +49,9 @@ return [
         'model' => env('GROQ_MODEL', 'meta-llama/llama-4-scout-17b-16e-instruct'),
     ],
 
+    'nutricampus' => [
+        'encargado_code' => env('NUTRICAMPUS_ENCARGADO_CODE'),
+        'guest_rate_limit_enabled' => filter_var(env('NUTRICAMPUS_GUEST_RATE_LIMIT', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
 ];
