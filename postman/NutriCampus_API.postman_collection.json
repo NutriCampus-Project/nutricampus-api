@@ -1,110 +1,537 @@
 {
   "info": {
     "_postman_id": "a7f3c912-8b4d-4e22-9f4e-7b231920e101",
-    "name": "NutriCampus API - Modulo Vision IA (Jordan)",
-    "description": "Coleccion de pruebas de integracion para el modulo de Vision Artificial IA y Calculo Nutricional (RF08, RF09, RNF02, RNF08).",
+    "name": "NutriCampus API - REST Completa (UNA Puno)",
+    "description": "Coleccion oficial de NutriCampus API: Salud, Autenticacion Institucional + OTP, Menus Diarios, Geolocalizacion UNA Puno, Escaner Vision IA (Autenticado e Invitado) e Historial Nutricional.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
-      "value": "http://127.0.0.1:8000",
+      "value": "https://13-185-33-65.sslip.io",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "device_id",
+      "value": "flutter-demo-device-001",
+      "type": "string"
+    },
+    {
+      "key": "menu_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "analisis_id",
+      "value": "1",
       "type": "string"
     }
   ],
   "item": [
     {
-      "name": "1. POST /api/escaneos - Caso exitoso (RF08 y RF09)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "1. Health",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "health"]
+            }
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"archivo\": \"almuerzo_unap.jpg\",\n  \"tamano_kb\": 2400,\n  \"porciones\": {\n    \"trucha_frita\": 150,\n    \"arroz_blanco\": 100,\n    \"papa_hervida\": 130\n  }\n}"
-        },
-        "url": {
-          "raw": "{{base_url}}/api/escaneos",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "api",
-            "escaneos"
-          ]
+          "response": []
         }
-      },
-      "response": []
+      ]
     },
     {
-      "name": "2. POST /api/escaneos - Rechazo por tamano > 5 MB (RNF02)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "2. Autenticacion Institucional & OTP",
+      "item": [
+        {
+          "name": "POST /api/register (Estudiante @est.unap.edu.pe)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombres\": \"Juan Carlos\",\n  \"apellidos\": \"Quispe Mamani\",\n  \"correo\": \"jquispe@est.unap.edu.pe\",\n  \"rol\": \"Estudiante\",\n  \"password\": \"ClaveSegura123!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/register",
+              "host": ["{{base_url}}"],
+              "path": ["api", "register"]
+            }
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"archivo\": \"almuerzo_pesado.jpg\",\n  \"tamano_kb\": 6500,\n  \"porciones\": {\n    \"trucha_frita\": 150,\n    \"arroz_blanco\": 100\n  }\n}"
+          "response": []
         },
-        "url": {
-          "raw": "{{base_url}}/api/escaneos",
-          "host": [
-            "{{base_url}}"
+        {
+          "name": "POST /api/verify-email (OTP 6 digitos)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.token) { pm.collectionVariables.set('token', json.token); }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "escaneos"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"jquispe@est.unap.edu.pe\",\n  \"codigo\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/verify-email",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verify-email"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/resend-code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"jquispe@est.unap.edu.pe\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/resend-code",
+              "host": ["{{base_url}}"],
+              "path": ["api", "resend-code"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/login (Encargado Demo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.token) { pm.collectionVariables.set('token', json.token); }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"encargado@unap.edu.pe\",\n  \"password\": \"NutriCampus2026!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/login (Estudiante Demo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.token) { pm.collectionVariables.set('token', json.token); }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"correo\": \"estudiante@est.unap.edu.pe\",\n  \"password\": \"NutriCampus2026!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "login"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/logout",
+              "host": ["{{base_url}}"],
+              "path": ["api", "logout"]
+            }
+          },
+          "response": []
         }
-      },
-      "response": []
+      ]
     },
     {
-      "name": "3. POST /api/escaneos - Rechazo por formato no permitido (RF08)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
+      "name": "3. Menus Diarios",
+      "item": [
+        {
+          "name": "GET /api/menus/hoy (Publico)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/menus/hoy",
+              "host": ["{{base_url}}"],
+              "path": ["api", "menus", "hoy"]
+            }
           },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"archivo\": \"documento.pdf\",\n  \"tamano_kb\": 1200,\n  \"porciones\": {\n    \"trucha_frita\": 150\n  }\n}"
+          "response": []
         },
-        "url": {
-          "raw": "{{base_url}}/api/escaneos",
-          "host": [
-            "{{base_url}}"
+        {
+          "name": "GET /api/menus (Filtros opcionales)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/menus",
+              "host": ["{{base_url}}"],
+              "path": ["api", "menus"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/menus (Solo Encargado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.menu && json.menu.id) { pm.collectionVariables.set('menu_id', String(json.menu.id)); }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "escaneos"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Cena\",\n  \"platos\": [\n    {\n      \"nombre\": \"Pollo al horno con papa hervida\",\n      \"descripcion\": \"Cena balanceada\",\n      \"ingredientes\": \"Pollo, papa blanca, ensalada fresca, mate de coca\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/menus",
+              "host": ["{{base_url}}"],
+              "path": ["api", "menus"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /api/menus/{id} (Solo Encargado)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Cena\",\n  \"plato_principal\": \"Pesque de quinua con queso fresco\",\n  \"ingredientes\": \"Quinua, queso fresco, leche evaporada\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/menus/{{menu_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "menus", "{{menu_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/menus/{id} (Solo Encargado)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/menus/{{menu_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "menus", "{{menu_id}}"]
+            }
+          },
+          "response": []
         }
-      },
-      "response": []
+      ]
+    },
+    {
+      "name": "4. Geolocalizacion UNA Puno",
+      "item": [
+        {
+          "name": "GET /api/zonas-campus",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/zonas-campus",
+              "host": ["{{base_url}}"],
+              "path": ["api", "zonas-campus"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/zonas-campus/validar (Dentro del campus)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitud\": -15.8240,\n  \"longitud\": -70.0168\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/zonas-campus/validar",
+              "host": ["{{base_url}}"],
+              "path": ["api", "zonas-campus", "validar"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/zonas-campus/validar (Fuera del campus)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitud\": -15.8402,\n  \"longitud\": -70.0280\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/zonas-campus/validar",
+              "host": ["{{base_url}}"],
+              "path": ["api", "zonas-campus", "validar"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Escaner Vision IA",
+      "item": [
+        {
+          "name": "POST /api/escaneos (Autenticado - Guarda Historial)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.analisis_id) { pm.collectionVariables.set('analisis_id', String(json.analisis_id)); }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archivo\": \"almuerzo_unap.jpg\",\n  \"tamano_kb\": 2400,\n  \"latitud\": -15.8240,\n  \"longitud\": -70.0168,\n  \"porciones\": {\n    \"trucha_frita\": 150,\n    \"arroz_blanco\": 100,\n    \"papa_hervida\": 130\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/escaneos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "escaneos"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/escaneos (Modo Invitado dentro del campus)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Device-Id", "value": "{{device_id}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modo_invitado\": true,\n  \"latitud\": -15.8240,\n  \"longitud\": -70.0168,\n  \"archivo\": \"almuerzo_invitado.jpg\",\n  \"tamano_kb\": 1800,\n  \"porciones\": {\n    \"trucha_frita\": 150,\n    \"arroz_blanco\": 100,\n    \"papa_hervida\": 130\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/escaneos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "escaneos"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /api/escaneos - Rechazo tamano > 5 MB (RNF02)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"archivo\": \"almuerzo_pesado.jpg\",\n  \"tamano_kb\": 6500,\n  \"porciones\": {\n    \"trucha_frita\": 150\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/escaneos",
+              "host": ["{{base_url}}"],
+              "path": ["api", "escaneos"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Historial Nutricional",
+      "item": [
+        {
+          "name": "GET /api/historial",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/historial",
+              "host": ["{{base_url}}"],
+              "path": ["api", "historial"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /api/historial/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/historial/{{analisis_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "historial", "{{analisis_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /api/historial/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/historial/{{analisis_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "historial", "{{analisis_id}}"]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }
