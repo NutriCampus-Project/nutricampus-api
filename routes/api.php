@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EscanerController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\ZonaCampusController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
@@ -20,6 +21,9 @@ Route::post('/login', [AuthController::class, 'login']);
 
 Route::get('/menus', [MenuController::class, 'index']);
 Route::get('/menus/hoy', [MenuController::class, 'hoy']);
+
+Route::get('/zonas-campus', [ZonaCampusController::class, 'index']);
+Route::post('/zonas-campus/validar', [ZonaCampusController::class, 'validar']);
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
