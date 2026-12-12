@@ -1,0 +1,153 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class HistorialTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_escaneo_autenticado_persiste_historial_y_previene_idor(): void
+    {
+        $usuarioA = User::factory()->create();
+        $usuarioB = User::factory()->create();
+
+        Sanctum::actingAs($usuarioA);
+
+        $escaneo = $this->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo_unap.jpg',
+            'tamano_kb' => 2400,
+            'latitud' => -15.8240,
+            'longitud' => -70.0168,
+            'porciones' => [
+                'trucha_frita' => 150,
+                'arroz_blanco' => 100,
+                'papa_hervida' => 130,
+            ],
+        ]);
+
+        $escaneo->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonStructure(['estado', 'mensaje', 'analisis_id', 'reporte']);
+
+        $analisisId = $escaneo->json('analisis_id');
+
+        $this->getJson('/api/historial')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'historial')
+            ->assertJsonPath('historial.0.id', $analisisId)
+            ->assertJsonPath('historial.0.calorias_kcal', 528.1)
+            ->assertJsonCount(3, 'historial.0.alimentos');
+
+        $this->getJson("/api/historial/{$analisisId}")
+            ->assertStatus(200)
+            ->assertJsonPath('analisis.id', $analisisId);
+
+        // Usuario B no puede ver ni eliminar el analisis de Usuario A (anti-IDOR)
+        Sanctum::actingAs($usuarioB);
+
+        $this->getJson('/api/historial')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'historial');
+
+        $this->getJson("/api/historial/{$analisisId}")
+            ->assertStatus(404);
+
+        $this->deleteJson("/api/historial/{$analisisId}")
+            ->assertStatus(404);
+
+        // Usuario A si puede eliminar su propio analisis
+        Sanctum::actingAs($usuarioA);
+
+        $this->deleteJson("/api/historial/{$analisisId}")
+            ->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+
+        $this->assertDatabaseMissing('analisis_nutricionales', ['id' => $analisisId]);
+        $this->assertDatabaseCount('alimentos_detectados', 0);
+    }
+
+    public function test_modo_invitado_exige_campus_y_aplica_limite_por_device_id(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        config()->set('services.nutricampus.guest_rate_limit_enabled', true);
+
+        $deviceA = 'flutter-uuid-device-a';
+        $deviceB = 'flutter-uuid-device-b';
+        RateLimiter::clear('guest_scan:device:'.hash('sha256', $deviceA));
+        RateLimiter::clear('guest_scan:device:'.hash('sha256', $deviceB));
+
+        // Sin coordenadas en modo_invitado=true -> 422
+        $this->withHeader('X-Device-Id', $deviceA)->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(422);
+
+        // Fuera del campus -> 403
+        $this->withHeader('X-Device-Id', $deviceA)->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'latitud' => -15.8402,
+            'longitud' => -70.0280,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(403)
+            ->assertJsonPath('dentro_campus', false);
+
+        // 3 escaneos validos dentro del campus para deviceA
+        for ($i = 1; $i <= 3; $i++) {
+            $res = $this->withHeader('X-Device-Id', $deviceA)->postJson('/api/escaneos', [
+                'modo_invitado' => true,
+                'latitud' => -15.8240,
+                'longitud' => -70.0168,
+                'archivo' => 'almuerzo.jpg',
+                'tamano_kb' => 1200,
+                'porciones' => ['trucha_frita' => 150],
+            ]);
+            $res->assertStatus(200)
+                ->assertJsonMissingPath('analisis_id');
+        }
+
+        // 4to escaneo para deviceA -> 429
+        $this->withHeader('X-Device-Id', $deviceA)->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'latitud' => -15.8240,
+            'longitud' => -70.0168,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(429);
+
+        // deviceB en la misma IP (Wi-Fi NAT campus) sigue teniendo su propia cuota -> 200
+        $this->withHeader('X-Device-Id', $deviceB)->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'latitud' => -15.8240,
+            'longitud' => -70.0168,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(200);
+
+        // Modo invitado no guarda historial en BD
+        $this->assertDatabaseCount('analisis_nutricionales', 0);
+
+        // Usuario autenticado nunca es bloqueado por cuota de invitado
+        $usuario = User::factory()->create();
+        Sanctum::actingAs($usuario);
+
+        $this->withHeader('X-Device-Id', $deviceA)->postJson('/api/escaneos', [
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(200)
+            ->assertJsonStructure(['estado', 'mensaje', 'analisis_id', 'reporte']);
+    }
+}
