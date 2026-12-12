@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EscanerController;
+use App\Http\Controllers\MenuController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
@@ -17,9 +18,18 @@ Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/resend-code', [AuthController::class, 'resendCode'])->middleware('throttle:3,15');
 Route::post('/login', [AuthController::class, 'login']);
 
+Route::get('/menus', [MenuController::class, 'index']);
+Route::get('/menus/hoy', [MenuController::class, 'hoy']);
+
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+
+    Route::middleware('role:Encargado')->group(function (): void {
+        Route::post('/menus', [MenuController::class, 'store']);
+        Route::put('/menus/{id}', [MenuController::class, 'update']);
+        Route::delete('/menus/{id}', [MenuController::class, 'destroy']);
+    });
 });
 
 Route::post('/escaneos', [EscanerController::class, 'escanear']);
