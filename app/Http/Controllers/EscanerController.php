@@ -2,26 +2,50 @@
 
 namespace App\Http\Controllers;
 
+use App\Repositories\HistorialRepository;
+use App\Repositories\ZonaCampusRepository;
+use App\Services\Geolocalizacion\GeolocalizacionCampusService;
 use App\Services\VisionIA\ServicioVisionIA;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * Controlador del escaner nutricional con IA bajo el patron Adapter (Figura 7).
  */
 class EscanerController extends Controller
 {
+    private const MAX_ESCANEOS_INVITADO = 3;
+
+    private const VENTANA_INVITADO_SEGUNDOS = 3600;
+
     public function __construct(
-        private readonly ServicioVisionIA $servicioIA
+        private readonly ServicioVisionIA $servicioIA,
+        private readonly HistorialRepository $historial,
+        private readonly ZonaCampusRepository $zonasCampus,
+        private readonly GeolocalizacionCampusService $geoService,
     ) {}
 
     /**
      * Endpoint POST /api/escaneos
      * Integra EscanerController -> ServicioVisionIA -> ProveedorVisionIA -> ClienteApiExterna -> ResultadoVision (RF08, RF09).
-     * Soporta subida multipart (foto), codificacion imagen_base64 desde Flutter y metadatos JSON.
+     * Soporta subida multipart (foto), codificacion imagen_base64 desde Flutter, modo invitado dentro del campus
+     * y persistencia automatica en historial cuando el usuario esta autenticado con Sanctum (RF10).
      */
     public function escanear(Request $request): JsonResponse
     {
+        $usuario = ($request->bearerToken() !== null || auth('sanctum')->hasUser())
+            ? $request->user('sanctum')
+            : null;
+
+        if ($usuario === null) {
+            $respuestaInvitado = $this->validarAccesoInvitado($request);
+            if ($respuestaInvitado !== null) {
+                return $respuestaInvitado;
+            }
+        }
+
         $rutaImagen = null;
         $archivoTemporal = null;
 
@@ -77,11 +101,107 @@ class EscanerController extends Controller
             return response()->json($resultado->toArray(), 422);
         }
 
-        return response()->json([
+        $respuesta = [
             'estado' => 'OK',
             'mensaje' => 'Analisis nutricional con IA completado correctamente.',
             'reporte' => $resultado->toArray(),
-        ], 200);
+        ];
+
+        if ($usuario !== null) {
+            [$latitud, $longitud] = $this->extraerCoordenadas($request);
+            $analisis = $this->historial->guardarAnalisis($usuario, $resultado, $latitud, $longitud);
+            $respuesta['analisis_id'] = $analisis->id;
+        }
+
+        return response()->json($respuesta, 200);
+    }
+
+    private function validarAccesoInvitado(Request $request): ?JsonResponse
+    {
+        if (filter_var($request->input('modo_invitado', false), FILTER_VALIDATE_BOOLEAN)) {
+            $validator = Validator::make($request->only(['latitud', 'longitud']), [
+                'latitud' => 'required|numeric|between:-90,90',
+                'longitud' => 'required|numeric|between:-180,180',
+            ], [
+                'latitud.required' => 'La latitud es obligatoria en modo invitado.',
+                'latitud.numeric' => 'La latitud debe ser numérica.',
+                'latitud.between' => 'La latitud debe estar entre -90 y 90.',
+                'longitud.required' => 'La longitud es obligatoria en modo invitado.',
+                'longitud.numeric' => 'La longitud debe ser numérica.',
+                'longitud.between' => 'La longitud debe estar entre -180 y 180.',
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json([
+                    'estado' => 'ERROR',
+                    'mensaje' => $validator->errors()->first(),
+                ], 422);
+            }
+
+            $zona = $this->zonasCampus->obtenerActiva();
+            if ($zona === null) {
+                return response()->json([
+                    'estado' => 'ERROR',
+                    'mensaje' => 'No hay zonas de campus configuradas para validar el modo invitado.',
+                ], 503);
+            }
+
+            $evaluacion = $this->geoService->evaluarCoordenada(
+                (float) $request->input('latitud'),
+                (float) $request->input('longitud'),
+                $zona,
+            );
+
+            if (! $evaluacion['dentro_campus']) {
+                return response()->json([
+                    'estado' => 'ERROR',
+                    'dentro_campus' => false,
+                    'distancia_borde_m' => $evaluacion['distancia_borde_m'],
+                    'margen_error_m' => $evaluacion['margen_error_m'],
+                    'mensaje' => 'El modo invitado solo está disponible dentro del campus de la UNA Puno.',
+                ], 403);
+            }
+        }
+
+        if ((bool) config('services.nutricampus.guest_rate_limit_enabled', true)) {
+            $deviceId = trim((string) $request->header('X-Device-Id', ''));
+            $rateKey = $deviceId !== ''
+                ? 'guest_scan:device:'.hash('sha256', $deviceId)
+                : 'guest_scan:ip:'.$request->ip();
+
+            if (RateLimiter::tooManyAttempts($rateKey, self::MAX_ESCANEOS_INVITADO)) {
+                return response()->json([
+                    'estado' => 'ERROR',
+                    'mensaje' => 'Límite de 3 escaneos por hora alcanzado para modo invitado. Inicie sesión con su correo institucional UNA Puno para uso ilimitado.',
+                ], 429);
+            }
+
+            RateLimiter::hit($rateKey, self::VENTANA_INVITADO_SEGUNDOS);
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{0: ?float, 1: ?float}
+     */
+    private function extraerCoordenadas(Request $request): array
+    {
+        $latRaw = $request->input('latitud');
+        $lngRaw = $request->input('longitud');
+
+        if (! is_numeric($latRaw) || ! is_numeric($lngRaw)) {
+            return [null, null];
+        }
+
+        $lat = (float) $latRaw;
+        $lng = (float) $lngRaw;
+
+        if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+            return [null, null];
+        }
+
+        return [$lat, $lng];
     }
 
     /**

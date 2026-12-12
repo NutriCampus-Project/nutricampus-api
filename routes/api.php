@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EscanerController;
+use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\ZonaCampusController;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,10 @@ Route::post('/zonas-campus/validar', [ZonaCampusController::class, 'validar']);
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/historial', [HistorialController::class, 'index']);
+    Route::get('/historial/{id}', [HistorialController::class, 'show']);
+    Route::delete('/historial/{id}', [HistorialController::class, 'destroy']);
 
     Route::middleware('role:Encargado')->group(function (): void {
         Route::post('/menus', [MenuController::class, 'store']);
