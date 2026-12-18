@@ -51,7 +51,9 @@ return [
 
     'nutricampus' => [
         'encargado_code' => env('NUTRICAMPUS_ENCARGADO_CODE'),
-        'guest_rate_limit_enabled' => filter_var(env('NUTRICAMPUS_GUEST_RATE_LIMIT', true), FILTER_VALIDATE_BOOLEAN),
+        'campus_geofence_enabled' => filter_var(env('NUTRICAMPUS_CAMPUS_GEOFENCE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'gps_extra_margin_m' => max(0, (int) env('NUTRICAMPUS_GPS_EXTRA_MARGIN_M', 0)),
+        'guest_rate_limit_enabled' => filter_var(env('NUTRICAMPUS_GUEST_RATE_LIMIT', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
 ];

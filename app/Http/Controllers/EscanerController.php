@@ -118,7 +118,9 @@ class EscanerController extends Controller
 
     private function validarAccesoInvitado(Request $request): ?JsonResponse
     {
-        if (filter_var($request->input('modo_invitado', false), FILTER_VALIDATE_BOOLEAN)) {
+        $geofenceActivo = (bool) config('services.nutricampus.campus_geofence_enabled', false);
+
+        if ($geofenceActivo && filter_var($request->input('modo_invitado', false), FILTER_VALIDATE_BOOLEAN)) {
             $validator = Validator::make($request->only(['latitud', 'longitud']), [
                 'latitud' => 'required|numeric|between:-90,90',
                 'longitud' => 'required|numeric|between:-180,180',
@@ -138,32 +140,33 @@ class EscanerController extends Controller
                 ], 422);
             }
 
-            $zona = $this->zonasCampus->obtenerActiva();
-            if ($zona === null) {
+            $zonasActivas = $this->zonasCampus->listarActivas();
+            if ($zonasActivas->isEmpty()) {
                 return response()->json([
                     'estado' => 'ERROR',
                     'mensaje' => 'No hay zonas de campus configuradas para validar el modo invitado.',
                 ], 503);
             }
 
-            $evaluacion = $this->geoService->evaluarCoordenada(
+            $evaluacion = $this->geoService->evaluarEnZonas(
                 (float) $request->input('latitud'),
                 (float) $request->input('longitud'),
-                $zona,
+                $zonasActivas,
+                (int) config('services.nutricampus.gps_extra_margin_m', 0),
             );
 
-            if (! $evaluacion['dentro_campus']) {
+            if ($evaluacion === null || ! $evaluacion['dentro_campus']) {
                 return response()->json([
                     'estado' => 'ERROR',
                     'dentro_campus' => false,
-                    'distancia_borde_m' => $evaluacion['distancia_borde_m'],
-                    'margen_error_m' => $evaluacion['margen_error_m'],
+                    'distancia_borde_m' => $evaluacion['distancia_borde_m'] ?? 0.0,
+                    'margen_error_m' => $evaluacion['margen_error_m'] ?? 0,
                     'mensaje' => 'El modo invitado solo está disponible dentro del campus de la UNA Puno.',
                 ], 403);
             }
         }
 
-        if ((bool) config('services.nutricampus.guest_rate_limit_enabled', true)) {
+        if ((bool) config('services.nutricampus.guest_rate_limit_enabled', false)) {
             $deviceId = trim((string) $request->header('X-Device-Id', ''));
             $rateKey = $deviceId !== ''
                 ? 'guest_scan:device:'.hash('sha256', $deviceId)

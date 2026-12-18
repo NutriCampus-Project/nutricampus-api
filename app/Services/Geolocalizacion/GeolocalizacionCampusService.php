@@ -15,10 +15,10 @@ class GeolocalizacionCampusService
     /**
      * @return array{dentro_campus: bool, distancia_borde_m: float, margen_error_m: int, mensaje: string}
      */
-    public function evaluarCoordenada(float $lat, float $lng, ZonaCampus $zona): array
+    public function evaluarCoordenada(float $lat, float $lng, ZonaCampus $zona, int $margenExtraM = 0): array
     {
         $poligono = is_array($zona->poligono) ? array_values($zona->poligono) : [];
-        $margenError = (int) $zona->margen_error_m;
+        $margenError = (int) $zona->margen_error_m + max(0, $margenExtraM);
 
         if (count($poligono) < 3) {
             return [
@@ -51,6 +51,32 @@ class GeolocalizacionCampusService
             'margen_error_m' => $margenError,
             'mensaje' => $mensaje,
         ];
+    }
+
+    /**
+     * Evalua una coordenada contra multiples zonas activas, retornando la coincidencia o la mas cercana.
+     *
+     * @param  iterable<ZonaCampus>  $zonas
+     * @return array{zona: ZonaCampus, dentro_campus: bool, distancia_borde_m: float, margen_error_m: int, mensaje: string}|null
+     */
+    public function evaluarEnZonas(float $lat, float $lng, iterable $zonas, int $margenExtraM = 0): ?array
+    {
+        $mejorFuera = null;
+
+        foreach ($zonas as $zona) {
+            $evaluacion = $this->evaluarCoordenada($lat, $lng, $zona, $margenExtraM);
+            $resultado = array_merge(['zona' => $zona], $evaluacion);
+
+            if ($evaluacion['dentro_campus']) {
+                return $resultado;
+            }
+
+            if ($mejorFuera === null || $evaluacion['distancia_borde_m'] < $mejorFuera['distancia_borde_m']) {
+                $mejorFuera = $resultado;
+            }
+        }
+
+        return $mejorFuera;
     }
 
     /**

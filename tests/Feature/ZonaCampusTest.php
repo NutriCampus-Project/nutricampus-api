@@ -58,4 +58,35 @@ class ZonaCampusTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonPath('estado', 'ERROR');
     }
+
+    public function test_validacion_permite_acceso_cuando_geofence_esta_desactivado(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        config()->set('services.nutricampus.campus_geofence_enabled', false);
+
+        // Plaza de Armas de Puno (fuera del campus), permitida en modo abierto
+        $this->postJson('/api/zonas-campus/validar', [
+            'latitud' => -15.8402,
+            'longitud' => -70.0280,
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('dentro_campus', true)
+            ->assertJsonPath('geofence_activo', false);
+    }
+
+    public function test_margen_extra_gps_evita_falsos_negativos_en_interiores(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        config()->set('services.nutricampus.campus_geofence_enabled', true);
+        config()->set('services.nutricampus.gps_extra_margin_m', 50);
+
+        // ~40 metros al sur del limite (-15.8265): falla con 15m, pasa con 15m + 50m = 65m
+        $this->postJson('/api/zonas-campus/validar', [
+            'latitud' => -15.82686,
+            'longitud' => -70.0168,
+        ])->assertStatus(200)
+            ->assertJsonPath('dentro_campus', true)
+            ->assertJsonPath('geofence_activo', true)
+            ->assertJsonPath('margen_error_m', 65);
+    }
 }

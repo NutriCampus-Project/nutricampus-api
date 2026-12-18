@@ -56,24 +56,41 @@ class ZonaCampusController extends Controller
             ], 422);
         }
 
-        $zona = $this->zonas->obtenerActiva();
-        if ($zona === null) {
+        $geofenceActivo = (bool) config('services.nutricampus.campus_geofence_enabled', false);
+        if (! $geofenceActivo) {
+            $zonaPrincipal = $this->zonas->obtenerActiva();
+
+            return response()->json([
+                'estado' => 'OK',
+                'zona' => $zonaPrincipal?->nombre ?? 'Acceso libre (sin restricción GPS)',
+                'dentro_campus' => true,
+                'geofence_activo' => false,
+                'distancia_borde_m' => 0.0,
+                'margen_error_m' => $zonaPrincipal ? (int) $zonaPrincipal->margen_error_m : 0,
+                'mensaje' => 'Validación de campus desactivada (modo abierto). Escáner habilitado desde cualquier ubicación.',
+            ], 200);
+        }
+
+        $zonasActivas = $this->zonas->listarActivas();
+        if ($zonasActivas->isEmpty()) {
             return response()->json([
                 'estado' => 'ERROR',
                 'mensaje' => 'No hay zonas de campus activas configuradas.',
             ], 404);
         }
 
-        $resultado = $this->geoService->evaluarCoordenada(
+        $resultado = $this->geoService->evaluarEnZonas(
             (float) $request->input('latitud'),
             (float) $request->input('longitud'),
-            $zona,
+            $zonasActivas,
+            (int) config('services.nutricampus.gps_extra_margin_m', 0),
         );
 
         return response()->json([
             'estado' => 'OK',
-            'zona' => $zona->nombre,
+            'zona' => $resultado['zona']->nombre,
             'dentro_campus' => $resultado['dentro_campus'],
+            'geofence_activo' => true,
             'distancia_borde_m' => $resultado['distancia_borde_m'],
             'margen_error_m' => $resultado['margen_error_m'],
             'mensaje' => $resultado['mensaje'],

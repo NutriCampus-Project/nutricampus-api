@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\AnalisisNutricional;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\SyntheticDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
@@ -149,5 +151,50 @@ class HistorialTest extends TestCase
             'porciones' => ['trucha_frita' => 150],
         ])->assertStatus(200)
             ->assertJsonStructure(['estado', 'mensaje', 'analisis_id', 'reporte']);
+    }
+
+    public function test_escaneo_permite_acceso_libre_cuando_geofence_esta_desactivado(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        config()->set('services.nutricampus.campus_geofence_enabled', false);
+        config()->set('services.nutricampus.guest_rate_limit_enabled', false);
+
+        // Sin coordenadas aunque el cliente envie modo_invitado=true -> 200
+        $this->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+
+        // Fuera del campus (Plaza de Armas de Puno) -> 200
+        $this->postJson('/api/escaneos', [
+            'modo_invitado' => true,
+            'latitud' => -15.8402,
+            'longitud' => -70.0280,
+            'archivo' => 'almuerzo.jpg',
+            'tamano_kb' => 1200,
+            'porciones' => ['trucha_frita' => 150],
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+    }
+
+    public function test_seeder_datos_sinteticos_es_idempotente_y_cubre_niveles_caloricos(): void
+    {
+        $this->seed(SyntheticDataSeeder::class);
+        $this->seed(SyntheticDataSeeder::class);
+
+        $this->assertDatabaseCount('analisis_nutricionales', 15);
+        $this->assertSame(6, User::count());
+
+        $niveles = AnalisisNutricional::all()
+            ->pluck('evaluacion_nutricional.nivel_calorico')
+            ->countBy()
+            ->all();
+
+        $this->assertSame(7, $niveles['ADECUADO'] ?? 0);
+        $this->assertSame(4, $niveles['ALTO'] ?? 0);
+        $this->assertSame(4, $niveles['BAJO'] ?? 0);
     }
 }
