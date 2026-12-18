@@ -290,7 +290,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Cena\",\n  \"platos\": [\n    {\n      \"nombre\": \"Pollo al horno con papa hervida\",\n      \"descripcion\": \"Cena balanceada\",\n      \"ingredientes\": \"Pollo, papa blanca, ensalada fresca, mate de coca\"\n    }\n  ]\n}"
+              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Almuerzo\",\n  \"platos\": [\n    {\n      \"nombre\": \"Pollo al horno con papa hervida\",\n      \"descripcion\": \"Almuerzo balanceado\",\n      \"ingredientes\": \"Pollo, papa blanca, ensalada fresca, mate de coca\"\n    }\n  ]\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/menus",
@@ -311,7 +311,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Cena\",\n  \"plato_principal\": \"Pesque de quinua con queso fresco\",\n  \"ingredientes\": \"Quinua, queso fresco, leche evaporada\"\n}"
+              "raw": "{\n  \"fecha\": \"2026-12-13\",\n  \"turno\": \"Desayuno\",\n  \"plato_principal\": \"Pesque de quinua con queso fresco\",\n  \"ingredientes\": \"Quinua, queso fresco, leche evaporada\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/menus/{{menu_id}}",

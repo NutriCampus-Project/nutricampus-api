@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Menu;
+use App\Services\Menu\ValidacionMenuService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,6 @@ class MenuRepository
     private const ORDEN_TURNOS = [
         'Desayuno' => 1,
         'Almuerzo' => 2,
-        'Cena' => 3,
     ];
 
     /**
@@ -20,6 +20,7 @@ class MenuRepository
     public function listar(?string $fecha = null, ?string $turno = null): Collection
     {
         $query = Menu::with(['platos', 'publicadoPor:id,name,email,rol'])
+            ->whereIn('turno', ValidacionMenuService::TURNOS_VALIDOS)
             ->orderByDesc('fecha');
 
         if ($fecha !== null && $fecha !== '') {
@@ -39,6 +40,7 @@ class MenuRepository
     public function obtenerPorFecha(string $fecha): Collection
     {
         $menus = Menu::with(['platos', 'publicadoPor:id,name,email,rol'])
+            ->whereIn('turno', ValidacionMenuService::TURNOS_VALIDOS)
             ->whereDate('fecha', $fecha)
             ->get();
 

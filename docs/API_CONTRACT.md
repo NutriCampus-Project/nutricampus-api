@@ -191,7 +191,7 @@ Acepta `correo` o `email`.
 
 ### 5.3 Gestión y Consulta del Menú Diario (`RF03`, `RF04`, `RNF01`)
 
-- Turnos válidos: `Desayuno`, `Almuerzo`, `Cena`.
+- Turnos válidos: `Desayuno`, `Almuerzo`.
 - `fecha` estricta: `AAAA-MM-DD` (zona horaria `America/Lima`).
 - Nombre del plato: obligatorio, máximo `100` caracteres. Ingredientes: obligatorio.
 
@@ -249,7 +249,7 @@ Soporta **ambos** formatos:
 ```json
 {
   "fecha": "2026-12-13",
-  "turno": "Cena",
+  "turno": "Desayuno",
   "plato_principal": "Pollo al horno con puré de papa",
   "ingredientes": "Pollo, papa amarilla, leche, ensalada"
 }

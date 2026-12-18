@@ -42,14 +42,14 @@ class MenuTest extends TestCase
 
         $resSimple = $this->postJson('/api/menus', [
             'fecha' => $hoy,
-            'turno' => 'Cena',
+            'turno' => 'Desayuno',
             'plato_principal' => 'Pollo al horno con pure de papa',
             'ingredientes' => 'Pollo, papa amarilla, leche, mantequilla, ensalada',
         ]);
 
         $resSimple->assertStatus(201)
             ->assertJsonPath('estado', 'OK')
-            ->assertJsonPath('menu.turno', 'Cena')
+            ->assertJsonPath('menu.turno', 'Desayuno')
             ->assertJsonPath('menu.platos.0.nombre', 'Pollo al horno con pure de papa');
     }
 
@@ -94,7 +94,19 @@ class MenuTest extends TestCase
             'plato_principal' => 'Mate de coca',
             'ingredientes' => 'Hoja de coca, agua',
         ])->assertStatus(422)
-            ->assertJsonPath('mensaje', 'Turno no válido. Seleccione Desayuno, Almuerzo o Cena.');
+            ->assertJsonPath('mensaje', 'Turno no válido. Seleccione Desayuno o Almuerzo.');
+
+        $this->postJson('/api/menus', [
+            'fecha' => $hoy,
+            'turno' => 'Cena',
+            'plato_principal' => 'Pollo al horno',
+            'ingredientes' => 'Pollo, papa',
+        ])->assertStatus(422)
+            ->assertJsonPath('mensaje', 'Turno no válido. Seleccione Desayuno o Almuerzo.');
+
+        $this->getJson('/api/menus?turno=Cena')
+            ->assertStatus(422)
+            ->assertJsonPath('mensaje', 'Turno no válido. Seleccione Desayuno o Almuerzo.');
 
         $this->postJson('/api/menus', [
             'fecha' => $hoy,

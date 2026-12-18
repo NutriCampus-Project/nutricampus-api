@@ -13,7 +13,7 @@ class ValidacionMenuService
     /**
      * @var list<string>
      */
-    public const TURNOS_VALIDOS = ['Desayuno', 'Almuerzo', 'Cena'];
+    public const TURNOS_VALIDOS = ['Desayuno', 'Almuerzo'];
 
     public function validarFecha(string $fecha): ?string
     {
@@ -28,7 +28,7 @@ class ValidacionMenuService
     public function validarTurno(string $turno): ?string
     {
         if (! in_array($turno, self::TURNOS_VALIDOS, true)) {
-            return 'Turno no válido. Seleccione Desayuno, Almuerzo o Cena.';
+            return 'Turno no válido. Seleccione Desayuno o Almuerzo.';
         }
 
         return null;
