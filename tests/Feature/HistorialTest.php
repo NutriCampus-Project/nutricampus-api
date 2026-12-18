@@ -184,6 +184,8 @@ class HistorialTest extends TestCase
 
     public function test_seeder_datos_sinteticos_es_idempotente_y_cubre_niveles_caloricos(): void
     {
+        Storage::fake('public');
+
         $this->seed(SyntheticDataSeeder::class);
         $this->seed(SyntheticDataSeeder::class);
 
@@ -200,14 +202,19 @@ class HistorialTest extends TestCase
         $this->assertSame(5, $niveles['BAJO'] ?? 0);
 
         $demo = User::where('email', 'estudiante@est.unap.edu.pe')->firstOrFail();
-        $fechasDemo = AnalisisNutricional::where('user_id', $demo->id)
-            ->get()
+        $analisisDemo = AnalisisNutricional::where('user_id', $demo->id)->get();
+        $fechasDemo = $analisisDemo
             ->map(fn (AnalisisNutricional $a): string => $a->created_at?->toDateString() ?? '')
             ->unique()
             ->count();
 
-        $this->assertSame(8, AnalisisNutricional::where('user_id', $demo->id)->count());
+        $this->assertCount(8, $analisisDemo);
         $this->assertSame(7, $fechasDemo);
+
+        foreach ($analisisDemo as $item) {
+            $this->assertNotNull($item->imagen_path);
+            Storage::disk('public')->assertExists($item->imagen_path);
+        }
     }
 
     public function test_escaneo_con_imagen_real_guarda_imagen_url_y_borra_archivo_al_eliminar(): void

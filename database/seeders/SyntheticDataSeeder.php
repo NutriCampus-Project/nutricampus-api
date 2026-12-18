@@ -9,6 +9,7 @@ use App\Repositories\HistorialRepository;
 use App\Services\VisionIA\ServicioVisionIA;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class SyntheticDataSeeder extends Seeder
 {
@@ -406,12 +407,19 @@ class SyntheticDataSeeder extends Seeder
 
         foreach ($escaneos as $item) {
             $usuario = $estudiantes[$item['user_idx']];
+            $imagenPath = $this->prepararImagenDemo($item['archivo']);
 
-            $existe = AnalisisNutricional::where('user_id', $usuario->id)
+            $existente = AnalisisNutricional::where('user_id', $usuario->id)
                 ->where('archivo', $item['archivo'])
-                ->exists();
+                ->first();
 
-            if ($existe) {
+            if ($existente !== null) {
+                if ($imagenPath !== null && $existente->imagen_path !== $imagenPath) {
+                    $existente->timestamps = false;
+                    $existente->imagen_path = $imagenPath;
+                    $existente->save();
+                }
+
                 continue;
             }
 
@@ -430,6 +438,7 @@ class SyntheticDataSeeder extends Seeder
                 $resultado,
                 $item['latitud'],
                 $item['longitud'],
+                $imagenPath,
             );
 
             $fechaHora = now()
@@ -442,5 +451,23 @@ class SyntheticDataSeeder extends Seeder
                 'updated_at' => $fechaHora,
             ])->save();
         }
+    }
+
+    private function prepararImagenDemo(string $archivo): ?string
+    {
+        $origen = database_path("seeders/assets/demo/{$archivo}");
+        if (! is_file($origen) || ! is_readable($origen)) {
+            return null;
+        }
+
+        $rutaPublica = "escaneos/demo/{$archivo}";
+        if (! Storage::disk('public')->exists($rutaPublica)) {
+            $contenido = file_get_contents($origen);
+            if ($contenido === false || ! Storage::disk('public')->put($rutaPublica, $contenido)) {
+                return null;
+            }
+        }
+
+        return $rutaPublica;
     }
 }
