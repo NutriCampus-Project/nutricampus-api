@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\VisionIA\ResultadoVision;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class HistorialRepository
 {
@@ -14,12 +15,14 @@ class HistorialRepository
         User $usuario,
         ResultadoVision $resultado,
         ?float $latitud = null,
-        ?float $longitud = null
+        ?float $longitud = null,
+        ?string $imagenPath = null
     ): AnalisisNutricional {
-        return DB::transaction(function () use ($usuario, $resultado, $latitud, $longitud): AnalisisNutricional {
+        return DB::transaction(function () use ($usuario, $resultado, $latitud, $longitud, $imagenPath): AnalisisNutricional {
             $analisis = AnalisisNutricional::create([
                 'user_id' => $usuario->id,
                 'archivo' => $resultado->archivo,
+                'imagen_path' => $imagenPath,
                 'tamano_kb' => $resultado->tamanoKb,
                 'proveedor' => $resultado->proveedor,
                 'confianza' => $resultado->confianza,
@@ -70,7 +73,12 @@ class HistorialRepository
             return false;
         }
 
+        $imagenPath = $analisis->imagen_path;
         $analisis->delete();
+
+        if (is_string($imagenPath) && $imagenPath !== '') {
+            Storage::disk('public')->delete($imagenPath);
+        }
 
         return true;
     }

@@ -13,6 +13,7 @@ class AnalisisNutricional extends Model
     protected $fillable = [
         'user_id',
         'archivo',
+        'imagen_path',
         'tamano_kb',
         'proveedor',
         'confianza',

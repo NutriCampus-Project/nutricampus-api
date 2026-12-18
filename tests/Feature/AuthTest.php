@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Mail\CodigoRecuperacionMail;
 use App\Mail\CodigoVerificacionMail;
+use App\Models\AnalisisNutricional;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -270,5 +273,164 @@ class AuthTest extends TestCase
             ->assertStatus(404)
             ->assertHeader('content-type', 'application/json')
             ->assertJsonPath('estado', 'ERROR');
+    }
+
+    public function test_recuperar_y_restablecer_contrasena_con_otp(): void
+    {
+        Mail::fake();
+
+        $usuario = User::factory()->create([
+            'name' => 'Walter Quispe',
+            'nombres' => 'Walter',
+            'apellidos' => 'Quispe',
+            'email' => 'wquispe@est.unap.edu.pe',
+            'rol' => 'Estudiante',
+            'password' => Hash::make('ClaveAntigua123'),
+            'email_verified_at' => now(),
+        ]);
+
+        $this->postJson('/api/forgot-password', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+
+        $codigoRecuperacion = null;
+        Mail::assertSent(CodigoRecuperacionMail::class, function (CodigoRecuperacionMail $mail) use (&$codigoRecuperacion): bool {
+            $codigoRecuperacion = $mail->codigo;
+
+            return $mail->hasTo('wquispe@est.unap.edu.pe') && strlen($mail->codigo) === 6;
+        });
+
+        // Codigo invalido -> 422
+        $this->postJson('/api/reset-password', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+            'codigo' => '000000',
+            'password' => 'ClaveNueva123',
+        ])->assertStatus(422)
+            ->assertJsonPath('estado', 'ERROR');
+
+        // Codigo correcto -> 200 + token Sanctum
+        $reset = $this->postJson('/api/reset-password', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+            'codigo' => $codigoRecuperacion,
+            'password' => 'ClaveNueva123',
+        ]);
+        $reset->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonStructure(['estado', 'mensaje', 'token', 'usuario']);
+
+        // Clave antigua rechazada, clave nueva aceptada
+        $this->postJson('/api/login', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+            'password' => 'ClaveAntigua123',
+        ])->assertStatus(401);
+
+        $this->postJson('/api/login', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+            'password' => 'ClaveNueva123',
+        ])->assertStatus(200);
+
+        // Solicitar nuevo codigo y probar bloqueo tras 5 intentos fallidos
+        $this->postJson('/api/forgot-password', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+        ])->assertStatus(200);
+
+        for ($i = 1; $i <= 4; $i++) {
+            $this->postJson('/api/reset-password', [
+                'correo' => 'wquispe@est.unap.edu.pe',
+                'codigo' => '999999',
+                'password' => 'OtraClave123',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/reset-password', [
+            'correo' => 'wquispe@est.unap.edu.pe',
+            'codigo' => '999999',
+            'password' => 'OtraClave123',
+        ])->assertStatus(429);
+    }
+
+    public function test_editar_perfil_cambiar_contrasena_y_eliminar_cuenta(): void
+    {
+        Storage::fake('public');
+
+        $usuario = User::factory()->create([
+            'name' => 'Maria Lopez',
+            'nombres' => 'Maria',
+            'apellidos' => 'Lopez',
+            'email' => 'mlopez@est.unap.edu.pe',
+            'rol' => 'Estudiante',
+            'password' => Hash::make('ClaveOriginal123'),
+            'email_verified_at' => now(),
+        ]);
+
+        $token = $usuario->createToken('test')->plainTextToken;
+
+        // Editar perfil
+        $this->withToken($token)->putJson('/api/me', [
+            'nombres' => 'Maria Fernanda',
+            'apellidos' => 'Lopez Condori',
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK')
+            ->assertJsonPath('usuario.nombres', 'Maria Fernanda')
+            ->assertJsonPath('usuario.apellidos', 'Lopez Condori')
+            ->assertJsonPath('usuario.nombre_completo', 'Maria Fernanda Lopez Condori');
+
+        $this->withToken($token)->getJson('/api/me')
+            ->assertStatus(200)
+            ->assertJsonPath('usuario.nombres', 'Maria Fernanda')
+            ->assertJsonPath('usuario.apellidos', 'Lopez Condori');
+
+        // Cambiar contrasena (actual incorrecta -> 422)
+        $this->withToken($token)->putJson('/api/me/password', [
+            'password_actual' => 'Incorrecta123',
+            'password' => 'NuevaClave123',
+        ])->assertStatus(422);
+
+        // Cambiar contrasena exitoso -> 200 y sesion sigue activa
+        $this->withToken($token)->putJson('/api/me/password', [
+            'password_actual' => 'ClaveOriginal123',
+            'password' => 'NuevaClave123',
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+
+        $this->withToken($token)->getJson('/api/me')->assertStatus(200);
+
+        $this->postJson('/api/login', [
+            'correo' => 'mlopez@est.unap.edu.pe',
+            'password' => 'NuevaClave123',
+        ])->assertStatus(200);
+
+        // Crear analisis con imagen para confirmar que DELETE /api/me borra cuenta e imagen
+        $rutaImagen = "escaneos/{$usuario->id}/plato_demo.png";
+        Storage::disk('public')->put($rutaImagen, 'fake-image-bytes');
+
+        AnalisisNutricional::create([
+            'user_id' => $usuario->id,
+            'archivo' => 'plato_demo.png',
+            'imagen_path' => $rutaImagen,
+            'tamano_kb' => 120,
+            'proveedor' => 'motor-vision-unap',
+            'confianza' => 0.95,
+            'calorias_kcal' => 500,
+            'proteinas_g' => 30,
+            'carbohidratos_g' => 55,
+            'evaluacion_nutricional' => ['nivel_calorico' => 'ADECUADO', 'alertas' => [], 'recomendacion' => 'Ok'],
+        ]);
+
+        // Eliminar cuenta con password incorrecto -> 422
+        $this->withToken($token)->deleteJson('/api/me', [
+            'password' => 'ClaveErronea',
+        ])->assertStatus(422);
+
+        // Eliminar cuenta correcto -> 200 y limpia BD + imagen
+        $this->withToken($token)->deleteJson('/api/me', [
+            'password' => 'NuevaClave123',
+        ])->assertStatus(200)
+            ->assertJsonPath('estado', 'OK');
+
+        $this->assertDatabaseMissing('users', ['id' => $usuario->id]);
+        $this->assertDatabaseCount('analisis_nutricionales', 0);
+        Storage::disk('public')->assertMissing($rutaImagen);
     }
 }

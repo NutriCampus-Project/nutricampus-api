@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\CodigoRecuperacionMail;
 use App\Mail\CodigoVerificacionMail;
 use App\Models\User;
 use App\Repositories\UserRepository;
@@ -10,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
 
@@ -75,9 +77,13 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $nombreCompleto = trim((string) $request->input('nombres')).' '.trim((string) $request->input('apellidos'));
+        $nombres = trim((string) $request->input('nombres'));
+        $apellidos = trim((string) $request->input('apellidos'));
+        $nombreCompleto = $nombres.' '.$apellidos;
         $datosUsuario = [
             'name' => $nombreCompleto,
+            'nombres' => $nombres,
+            'apellidos' => $apellidos,
             'email' => $correoNormalizado,
             'rol' => $rol,
             'password' => Hash::make((string) $request->input('password')),
@@ -324,18 +330,287 @@ class AuthController extends Controller
         ], 200);
     }
 
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $correoNormalizado = strtolower(trim((string) $request->input('correo', $request->input('email', ''))));
+
+        $validator = Validator::make(['correo' => $correoNormalizado], [
+            'correo' => 'required|email',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $usuario = $this->users->buscarPorCorreo($correoNormalizado);
+        if ($usuario === null) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'No existe una cuenta registrada con ese correo.',
+            ], 404);
+        }
+
+        if ($usuario->email_verified_at === null) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'verificacion_pendiente' => true,
+                'mensaje' => 'Debe verificar su correo institucional antes de recuperar su contraseña.',
+            ], 403);
+        }
+
+        $codigoPlano = $this->generarCodigoOtp();
+
+        DB::beginTransaction();
+        try {
+            $this->users->reemplazarCodigoRecuperacion($usuario, $codigoPlano, self::MINUTOS_VALIDEZ_OTP);
+            Mail::to($usuario->email)->send(new CodigoRecuperacionMail($usuario->name, $codigoPlano, self::MINUTOS_VALIDEZ_OTP));
+
+            DB::commit();
+        } catch (Throwable $e) {
+            DB::rollBack();
+            report($e);
+
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'No se pudo enviar el código de recuperación en este momento. Intente nuevamente.',
+            ], 503);
+        }
+
+        return response()->json([
+            'estado' => 'OK',
+            'mensaje' => 'Se envió un código de 6 dígitos a su correo institucional para restablecer la contraseña.',
+        ], 200);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $correoNormalizado = strtolower(trim((string) $request->input('correo', $request->input('email', ''))));
+
+        $validator = Validator::make([
+            'correo' => $correoNormalizado,
+            'codigo' => $request->input('codigo'),
+            'password' => $request->input('password'),
+        ], [
+            'correo' => 'required|email',
+            'codigo' => 'required|digits:6',
+            'password' => 'required|string|min:8',
+        ], [
+            'codigo.digits' => 'El código de recuperación debe tener exactamente 6 dígitos numéricos.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $usuario = $this->users->buscarPorCorreo($correoNormalizado);
+        if ($usuario === null) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'No existe una cuenta registrada con ese correo.',
+            ], 404);
+        }
+
+        $registro = $this->users->obtenerUltimoCodigoRecuperacion($usuario);
+        if ($registro === null || $registro->expires_at->isPast()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'El código de recuperación ha expirado o no existe. Solicite uno nuevo.',
+            ], 422);
+        }
+
+        if ($registro->attempts >= self::MAX_INTENTOS_OTP) {
+            $this->users->eliminarCodigosRecuperacion($usuario);
+
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'Se superó el máximo de 5 intentos. Solicite un nuevo código de recuperación.',
+            ], 429);
+        }
+
+        $codigo = (string) $request->input('codigo');
+        if (! Hash::check($codigo, $registro->codigo_hash)) {
+            $registro->attempts = $registro->attempts + 1;
+            $registro->save();
+
+            if ($registro->attempts >= self::MAX_INTENTOS_OTP) {
+                $this->users->eliminarCodigosRecuperacion($usuario);
+
+                return response()->json([
+                    'estado' => 'ERROR',
+                    'mensaje' => 'Se superó el máximo de 5 intentos. Solicite un nuevo código de recuperación.',
+                ], 429);
+            }
+
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'Código de recuperación incorrecto.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($usuario, $request): void {
+            $this->users->actualizar($usuario, [
+                'password' => Hash::make((string) $request->input('password')),
+            ]);
+            $this->users->eliminarCodigosRecuperacion($usuario);
+            $usuario->tokens()->delete();
+        });
+
+        $token = $usuario->createToken('nutricampus-api')->plainTextToken;
+
+        return response()->json([
+            'estado' => 'OK',
+            'mensaje' => 'Contraseña restablecida correctamente.',
+            'token' => $token,
+            'usuario' => $this->formatearUsuario($usuario),
+        ], 200);
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'nombres' => 'required|string|max:100',
+            'apellidos' => 'required|string|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        /** @var User $usuario */
+        $usuario = $request->user();
+        $nombres = trim((string) $request->input('nombres'));
+        $apellidos = trim((string) $request->input('apellidos'));
+
+        $this->users->actualizar($usuario, [
+            'name' => $nombres.' '.$apellidos,
+            'nombres' => $nombres,
+            'apellidos' => $apellidos,
+        ]);
+
+        return response()->json([
+            'estado' => 'OK',
+            'mensaje' => 'Perfil actualizado correctamente.',
+            'usuario' => $this->formatearUsuario($usuario),
+        ], 200);
+    }
+
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'password_actual' => 'required|string',
+            'password' => 'required|string|min:8',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        /** @var User $usuario */
+        $usuario = $request->user();
+
+        if (! Hash::check((string) $request->input('password_actual'), $usuario->password)) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'La contraseña actual es incorrecta.',
+            ], 422);
+        }
+
+        $this->users->actualizar($usuario, [
+            'password' => Hash::make((string) $request->input('password')),
+        ]);
+
+        $tokenActualId = $usuario->currentAccessToken()?->id;
+        if ($tokenActualId !== null) {
+            $usuario->tokens()->where('id', '!=', $tokenActualId)->delete();
+        }
+
+        return response()->json([
+            'estado' => 'OK',
+            'mensaje' => 'Contraseña actualizada correctamente.',
+        ], 200);
+    }
+
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'password' => 'required|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        /** @var User $usuario */
+        $usuario = $request->user();
+
+        if (! Hash::check((string) $request->input('password'), $usuario->password)) {
+            return response()->json([
+                'estado' => 'ERROR',
+                'mensaje' => 'Contraseña incorrecta.',
+            ], 422);
+        }
+
+        $imagenes = $usuario->analisisNutricionales()
+            ->whereNotNull('imagen_path')
+            ->pluck('imagen_path')
+            ->all();
+
+        DB::transaction(function () use ($usuario): void {
+            $usuario->tokens()->delete();
+            $usuario->delete();
+        });
+
+        foreach ($imagenes as $ruta) {
+            if (is_string($ruta) && $ruta !== '') {
+                Storage::disk('public')->delete($ruta);
+            }
+        }
+
+        return response()->json([
+            'estado' => 'OK',
+            'mensaje' => 'Cuenta eliminada correctamente.',
+        ], 200);
+    }
+
     private function generarCodigoOtp(): string
     {
         return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
     /**
-     * @return array{id: int, nombre_completo: string, correo: string, rol: string}
+     * @return array{id: int, nombres: string, apellidos: string, nombre_completo: string, correo: string, rol: string}
      */
     private function formatearUsuario(User $usuario): array
     {
+        $nombres = trim((string) ($usuario->nombres ?? ''));
+        $apellidos = trim((string) ($usuario->apellidos ?? ''));
+
+        if ($nombres === '' && trim($usuario->name) !== '') {
+            $partes = preg_split('/\s+/', trim($usuario->name)) ?: [];
+            $corte = count($partes) >= 4 ? 2 : 1;
+            $nombres = implode(' ', array_slice($partes, 0, $corte));
+            $apellidos = implode(' ', array_slice($partes, $corte));
+        }
+
         return [
             'id' => $usuario->id,
+            'nombres' => $nombres,
+            'apellidos' => $apellidos,
             'nombre_completo' => $usuario->name,
             'correo' => $usuario->email,
             'rol' => $usuario->rol,

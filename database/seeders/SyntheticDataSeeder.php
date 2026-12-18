@@ -33,11 +33,11 @@ class SyntheticDataSeeder extends Seeder
     private function seedEstudiantes(): array
     {
         $definiciones = [
-            ['email' => 'estudiante@est.unap.edu.pe', 'name' => 'Estudiante Demo UNA Puno'],
-            ['email' => 'maria.quispe@est.unap.edu.pe', 'name' => 'María Quispe Condori'],
-            ['email' => 'carlos.mamani@est.unap.edu.pe', 'name' => 'Carlos Mamani Apaza'],
-            ['email' => 'lucia.flores@est.unap.edu.pe', 'name' => 'Lucía Flores Choque'],
-            ['email' => 'diego.rojas@est.unap.edu.pe', 'name' => 'Diego Rojas Paredes'],
+            ['email' => 'estudiante@est.unap.edu.pe', 'nombres' => 'Estudiante Demo', 'apellidos' => 'UNA Puno'],
+            ['email' => 'maria.quispe@est.unap.edu.pe', 'nombres' => 'María', 'apellidos' => 'Quispe Condori'],
+            ['email' => 'carlos.mamani@est.unap.edu.pe', 'nombres' => 'Carlos', 'apellidos' => 'Mamani Apaza'],
+            ['email' => 'lucia.flores@est.unap.edu.pe', 'nombres' => 'Lucía', 'apellidos' => 'Flores Choque'],
+            ['email' => 'diego.rojas@est.unap.edu.pe', 'nombres' => 'Diego', 'apellidos' => 'Rojas Paredes'],
         ];
 
         $estudiantes = [];
@@ -46,7 +46,9 @@ class SyntheticDataSeeder extends Seeder
             $estudiantes[] = User::updateOrCreate(
                 ['email' => $item['email']],
                 [
-                    'name' => $item['name'],
+                    'name' => $item['nombres'].' '.$item['apellidos'],
+                    'nombres' => $item['nombres'],
+                    'apellidos' => $item['apellidos'],
                     'rol' => 'Estudiante',
                     'password' => Hash::make('NutriCampus2026!'),
                     'email_verified_at' => now(),
@@ -343,6 +345,62 @@ class SyntheticDataSeeder extends Seeder
                 'latitud' => -15.8243,
                 'longitud' => -70.0167,
                 'porciones' => ['chaquepa' => 220, 'ensalada' => 100, 'mate_coca' => 200],
+            ],
+            // 5 registros extra para completar los 7 días de historial en estudiante@est.unap.edu.pe
+            [
+                'user_idx' => 0,
+                'archivo' => 'sintetico_16_demo_d1.jpg',
+                'tamano_kb' => 1820,
+                'dias_atras' => 1,
+                'hora' => 13,
+                'minuto' => 0,
+                'latitud' => -15.8240,
+                'longitud' => -70.0168,
+                'porciones' => ['pollo_horno' => 160, 'arroz_blanco' => 110, 'ensalada' => 80],
+            ],
+            [
+                'user_idx' => 0,
+                'archivo' => 'sintetico_17_demo_d2.jpg',
+                'tamano_kb' => 1940,
+                'dias_atras' => 2,
+                'hora' => 12,
+                'minuto' => 40,
+                'latitud' => -15.8241,
+                'longitud' => -70.0166,
+                'porciones' => ['pesque_quinua' => 210, 'trucha_frita' => 120, 'ensalada' => 60],
+            ],
+            [
+                'user_idx' => 0,
+                'archivo' => 'sintetico_18_demo_d3.jpg',
+                'tamano_kb' => 2350,
+                'dias_atras' => 3,
+                'hora' => 13,
+                'minuto' => 20,
+                'latitud' => -15.8402,
+                'longitud' => -70.0280,
+                'porciones' => ['tallarines_rojos' => 300, 'pollo_frito' => 180, 'papa_hervida' => 100],
+            ],
+            [
+                'user_idx' => 0,
+                'archivo' => 'sintetico_19_demo_d4.jpg',
+                'tamano_kb' => 2010,
+                'dias_atras' => 4,
+                'hora' => 12,
+                'minuto' => 50,
+                'latitud' => -15.8240,
+                'longitud' => -70.0168,
+                'porciones' => ['lentejas' => 180, 'arroz_blanco' => 110, 'pollo_horno' => 120],
+            ],
+            [
+                'user_idx' => 0,
+                'archivo' => 'sintetico_20_demo_d6.jpg',
+                'tamano_kb' => 1100,
+                'dias_atras' => 6,
+                'hora' => 8,
+                'minuto' => 30,
+                'latitud' => -15.8240,
+                'longitud' => -70.0168,
+                'porciones' => ['sopa_quinua' => 260, 'mate_coca' => 200],
             ],
         ];
 

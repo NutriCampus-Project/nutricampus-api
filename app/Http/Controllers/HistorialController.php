@@ -7,6 +7,7 @@ use App\Models\AnalisisNutricional;
 use App\Repositories\HistorialRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class HistorialController extends Controller
 {
@@ -66,6 +67,7 @@ class HistorialController extends Controller
         return [
             'id' => $item->id,
             'archivo' => $item->archivo,
+            'imagen_url' => $item->imagen_path ? Storage::disk('public')->url($item->imagen_path) : null,
             'tamano_kb' => (int) $item->tamano_kb,
             'proveedor' => $item->proveedor,
             'confianza' => (float) $item->confianza,

@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\EmailVerificationCode;
+use App\Models\PasswordResetCode;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -61,5 +62,31 @@ class UserRepository
     public function eliminarCodigosVerificacion(User $usuario): void
     {
         $usuario->verificationCodes()->delete();
+    }
+
+    public function reemplazarCodigoRecuperacion(
+        User $usuario,
+        string $codigoPlano,
+        int $minutosValidez = 15
+    ): PasswordResetCode {
+        $usuario->passwordResetCodes()->delete();
+
+        return $usuario->passwordResetCodes()->create([
+            'codigo_hash' => Hash::make($codigoPlano),
+            'expires_at' => now()->addMinutes($minutosValidez),
+            'attempts' => 0,
+        ]);
+    }
+
+    public function obtenerUltimoCodigoRecuperacion(User $usuario): ?PasswordResetCode
+    {
+        return $usuario->passwordResetCodes()
+            ->latest('id')
+            ->first();
+    }
+
+    public function eliminarCodigosRecuperacion(User $usuario): void
+    {
+        $usuario->passwordResetCodes()->delete();
     }
 }
